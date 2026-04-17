@@ -1,0 +1,130 @@
+#!/bin/bash
+# vim:ts=2:sw=4:sts=4
+
+# @(#) $Id: rmemptylines,v 1.6 2026/04/01 15:23:02 ralph Exp $
+# -------------------------------------------------------------------------
+# -*- coding: utf-8 -*- http://rose.rult.at/ - Ralph Roth
+# 2014-03-15 -- Initial version
+# 2026-03-07 -- Added Auto-detect mode (-x) [1.4]
+# 2026-03-30 -- Added Markdown cleanup mode (-m) [1.5]
+# 2026-04-01 -- Added Backup (-b) and enabled multiple mode chaining [1.6]
+
+# Initialize flags to false
+DO_SQUEEZE=false
+DO_ALL=false
+DO_DOUBLE=false
+DO_AUTO=false
+DO_MARKDOWN=false
+DO_BACKUP=false
+
+usage() {
+  echo ""
+  echo "Usage: $0 [-b] [-s | -a | -d | -x | -m] <file>"
+  echo "  -b : Backup   (Create a .bak of the original file)"
+  echo "  -s : Squeeze  (Reduce multiple blank lines to one)"
+  echo "  -a : All      (Remove ALL blank lines)"
+  echo "  -d : Double   (Remove every 2nd line strictly)"
+  echo "  -x : Auto     (Detect Outlook corruption and fix) Thx MS!"
+  echo "  -m : Markdown (Fix MS Notepad escapes: &#x20;, \\-, \\#) Thx MS!"
+  echo ""
+  echo "Note: Multiple modes can be combined (e.g., -m -s)."
+  exit 1
+}
+
+# Parse command line options
+# Added 'b' for backup support
+while getopts "bsadxm" opt; do
+  case $opt in
+    b) DO_BACKUP=true    ;;
+    s) DO_SQUEEZE=true   ;;
+    a) DO_ALL=true       ;;
+    d) DO_DOUBLE=true    ;;
+    x) DO_AUTO=true      ;;
+    m) DO_MARKDOWN=true  ;;
+    *) usage             ;;
+  esac
+done
+
+shift $((OPTIND-1))
+FILE="$1"
+
+# Check if a file was actually provided and exists
+if [ ! -f "$FILE" ]; then
+  echo "[!!] Error: File '$FILE' not found."
+  usage
+fi
+
+# If no transformation flags were set, default to Auto-detect mode
+if ! $DO_SQUEEZE && ! $DO_ALL && ! $DO_DOUBLE && ! $DO_AUTO && ! $DO_MARKDOWN; then
+    DO_AUTO=true
+fi
+
+# --- Step 1: Backup ---
+# If the user requested a backup, we do it before any temporary files are created.
+if $DO_BACKUP; then
+    echo "Creating backup: ${FILE}.bak"
+    cp "$FILE" "${FILE}.bak"
+fi
+
+# Create a temporary file for processing
+TF=$(mktemp)
+
+# --- Step 2: Preparation ---
+# Clean up invisible whitespace (tabs/spaces) on otherwise empty lines.
+# This ensures that grep and awk see them as truly empty lines (^$).
+sed 's/^[[:space:]]\+$//' "$FILE" > "$TF"
+
+# --- Step 3: Auto-Detection ---
+# If Auto-mode is active, we analyze the file density to decide
+# whether to use 'Double' (Outlook fix) or 'Squeeze'.
+if $DO_AUTO; then
+    TOTAL_LINES=$(wc -l < "$TF")
+    EMPTY_LINES=$(grep -c "^$" "$TF")
+
+    # Logic: If > 40% of lines are empty, assume Outlook corruption.
+    if [ "$TOTAL_LINES" -gt 0 ] && [ $((EMPTY_LINES * 100 / TOTAL_LINES)) -gt 40 ]; then
+        DO_DOUBLE=true
+        echo "Autodetect: High blank-line density ($EMPTY_LINES/$TOTAL_LINES). Enabling 'Double' mode."
+    else
+        DO_SQUEEZE=true
+        echo "Autodetect: Normal density. Enabling 'Squeeze' mode."
+    fi
+fi
+
+# --- Step 4: Transformations ---
+# We use separate 'if' blocks so multiple transformations can be applied in order.
+
+if $DO_MARKDOWN; then
+    echo "Applying Markdown cleanup..."
+    sed -e 's/&#x20;/ /g' \
+        -e 's/^\\#/#/' \
+        -e 's/^\\\[/[/g' \
+        -e 's/\\_/_/g' \
+        -e 's/^\\-/-/g' "$TF" > "${TF}.tmp" && mv "${TF}.tmp" "$TF"
+fi
+
+if $DO_DOUBLE; then
+    echo "Applying Double-space fix..."
+    # Skips every second line IF it is empty.
+    awk 'NR % 2 == 0 && /^$/ { next } { print }' "$TF" > "${TF}.tmp" && mv "${TF}.tmp" "$TF"
+fi
+
+if $DO_SQUEEZE; then
+    echo "Squeezing blank lines..."
+    # 'cat -s' suppresses repeated empty output lines.
+    cat -s "$TF" > "${TF}.tmp" && mv "${TF}.tmp" "$TF"
+fi
+
+if $DO_ALL; then
+    echo "Removing all blank lines..."
+    # Invert match for empty lines to strip them all.
+    grep -v "^$" "$TF" > "${TF}.tmp" && mv "${TF}.tmp" "$TF"
+fi
+
+# --- Step 5: Finalization ---
+# Standardize line endings to Unix (LF) format using flip.
+# Then move the processed temp file back to the original location.
+flip -bu "$TF"
+mv -f "$TF" "$FILE"
+
+echo "Done: $FILE processed successfully."
