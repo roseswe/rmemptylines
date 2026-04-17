@@ -3,7 +3,8 @@
     Version: @(#) $Id: rmemptylines.md,v 1.5 2026/04/17 07:51:25 ralph Exp $
 
 ## rmemptylines
->[!HINT]
+
+>[!NOTE]
 A smart Linux bash/shell utility to clean up text files cluttered with unnecessary blank lines, specifically designed to fix "double-spacing" caused by email clients like MS Outlook or over-enhanced MS Notepad garbling MarkDown.
 
 ## 🛠 Usage
@@ -43,12 +44,12 @@ rmemptylines -s messy_notes.log
 ```
 
 ## ⚠️ Important Notes
->[!WARNING]
 
-* **In-place Editing:** The tool overwrites the target file directly. Ensure you use the **`-b`** flag if the data is critical.
-* **Stacking Modes:** You can combine multiple flags (e.g., `-m -s`) to perform successive cleanups in one command.
-* **Pre-cleaning:** The script automatically strips invisible trailing whitespace and tabs from lines before processing to ensure "empty" lines are correctly identified.
-* **Line Endings:** Uses `flip` (flip 1.20-5) to ensure the final file has consistent Unix-style line endings. You also can use `dos2unix` if your OS does not provide flip.
+> [!WARNING]
+>* **In-place Editing:** The tool overwrites the target file directly. Ensure you use the **`-b`** flag if the data is critical.
+>* **Stacking Modes:** You can combine multiple flags (e.g., `-m -s`) to perform successive cleanups in one command.
+>* **Pre-cleaning:** The script automatically strips invisible trailing whitespace and tabs from lines before processing to ensure "empty" lines are correctly identified.
+>* **Line Endings:** Uses `flip` (flip 1.20-5) to ensure the final file has consistent Unix-style line endings. You also can use `dos2unix` if your OS does not provide flip.
 
 // END of document //
 <!--
